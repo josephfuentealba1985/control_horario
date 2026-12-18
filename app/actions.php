@@ -208,15 +208,24 @@ function settings_action(array $actor): void {
 }
 
 function holiday_action(array $actor,bool $remove=false): void {
-    require_role($actor,['admin']); $date=text_input('date',10,true); $name=$remove?'':text_input('name',150,true); $reason=text_input('reason',1000,true);
-    if(!date_ok($date)) throw new DomainException('Fecha no válida.');
+    require_role($actor,['admin']); $date=text_input('date',10,true); $name=$remove?'':text_input('name',600,true); $reason=text_input('reason',1000,true);
+    if(!preg_match('//u',$name) || preg_match_all('/./us',$name)>150) throw new DomainException('El nombre debe tener hasta 150 caracteres.');
+    $original=$remove?$date:(text_input('original_date',10)?:$date);
+    if(!date_ok($date)||!date_ok($original)) throw new DomainException('Fecha no válida.');
     db()->beginTransaction();
     try {
         row('SELECT id FROM ch_settings WHERE id=1 FOR UPDATE');
-        $before=row('SELECT * FROM ch_holidays WHERE date=?',[$date]);
+        $before=row('SELECT * FROM ch_holidays WHERE date=?',[$original]);
+        if(!$remove && !isset($_POST['original_date']) && $before) throw new DomainException('Ya existe un feriado en esa fecha. Ábrelo en el calendario para editarlo.');
+        if(isset($_POST['original_date']) && !$before) throw new DomainException('El feriado ya no existe. Actualiza el calendario.');
+        if(!$remove && $original!==$date) {
+            if(row('SELECT date FROM ch_holidays WHERE date=?',[$date])) throw new DomainException('La nueva fecha ya tiene un feriado.');
+            query('DELETE FROM ch_holidays WHERE date=?',[$original]);
+        }
         if($remove) query('DELETE FROM ch_holidays WHERE date=?',[$date]);
-        else query('INSERT INTO ch_holidays(date,name) VALUES(?,?) ON DUPLICATE KEY UPDATE name=VALUES(name)',[$date,$name]);
+        elseif($before && $original===$date) query('UPDATE ch_holidays SET name=? WHERE date=?',[$name,$date]);
+        else query('INSERT INTO ch_holidays(date,name) VALUES(?,?)',[$date,$name]);
         audit((int)$actor['id'],$remove?'remove_holiday':'holiday','holiday',$date,$before,$remove?null:['date'=>$date,'name'=>$name],$reason); db()->commit();
     } catch(Throwable $e) { if(db()->inTransaction()) db()->rollBack(); throw $e; }
-    flash('Calendario actualizado. Las metas de los períodos afectados se recalcularán.'); go('index.php?page=settings');
+    flash('Calendario actualizado. Las metas de los períodos afectados se recalcularán.'); go('index.php?page=settings&tab=holidays');
 }

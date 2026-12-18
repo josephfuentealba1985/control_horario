@@ -60,7 +60,7 @@ function mail_settings_action(array $actor): void {
         audit((int)$actor['id'],'mail_settings','settings',1,mail_public_settings($old),mail_public_settings($c),'Configuración del correo saliente');
         if(!@rename($temp,dirname(__DIR__).'/mail-config.php'))throw new DomainException('No se pudo reemplazar mail-config.php. Revisa sus permisos con el hosting.');
     } finally {if($temp && is_file($temp))unlink($temp);flock($lock,LOCK_UN);fclose($lock);}
-    flash('Configuración de correo guardada. Puedes enviar un correo de prueba.');go('index.php?page=settings');
+    flash('Configuración de correo guardada. Puedes enviar un correo de prueba.');go('index.php?page=settings&tab=mail');
 }
 function mail_test_action(array $actor): void {
     require_role($actor,['admin']);$recipient=text_input('test_recipient',190,true);
@@ -71,7 +71,7 @@ function mail_test_action(array $actor): void {
     catch(Throwable $error){error_log('Control horario SMTP: test failed');}
     audit((int)$actor['id'],'mail_test','settings',1,null,['status'=>$status],'Prueba de correo saliente');
     if($status!=='accepted')throw new DomainException('No se pudo enviar la prueba. Revisa servidor, puerto, cifrado, usuario, contraseña y remitente autorizado. Comprueba también que el hosting permita conexiones SMTP salientes y tenga certificados de confianza actualizados.');
-    flash('El servidor de correo aceptó la prueba. Revisa la bandeja de entrada y correo no deseado.');go('index.php?page=settings');
+    flash('El servidor de correo aceptó la prueba. Revisa la bandeja de entrada y correo no deseado.');go('index.php?page=settings&tab=mail');
 }
 function mail_settings_view(): void { $c=mail_settings(); ?>
 <section class="panel stack"><h2>Correo de confirmación de marcados</h2><p>Envía una confirmación al correo del perfil de cada usuario cuando marca entrada o salida. Los ajustes manuales y las importaciones no generan estos mensajes.</p>

@@ -2123,3 +2123,34 @@ tbody tr:hover{
   background:#7550a2;
   border-radius:4px
 }
+
+/* Configuración */
+.settings-tabs{
+  display:flex;
+  flex-wrap:wrap;
+  gap:4px;
+  padding:6px;
+  margin:0 0 22px;
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:18px;
+}
+.settings-tabs a{
+  flex:1 1 auto;
+  padding:12px 14px;
+  border-radius:12px;
+  color:var(--text);
+  text-align:center;
+  font-size:.9rem;
+  font-weight:650;
+  text-decoration:none;
+}
+.settings-tabs a:hover{background:var(--panel2)}
+.settings-tabs a[aria-current="page"]{background:var(--accent);color:white}
+.settings-tabs a:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.holiday-preview{max-height:45vh;overflow:auto;margin-bottom:18px}
+.holiday-preview th{position:sticky;top:0;background:var(--panel2)}
+.holiday-item details{margin:16px 0}
+@media(max-width:600px){
+  .settings-tabs a{flex:1 1 44%;padding:10px 5px;font-size:.83rem}
+}

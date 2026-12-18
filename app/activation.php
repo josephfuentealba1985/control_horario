@@ -98,7 +98,7 @@ function activation_action(array $actor): void {
             $before?['site_url'=>$before['site_url'],'license_id'=>$before['license_id']]:null,
             ['site_url'=>$after['site_url'],'license_id'=>$after['license_id']],'Activación o traslado solicitado por administrador');
     } finally {flock($lock,LOCK_UN);fclose($lock);}
-    flash('Instalación vinculada a LOOPERS. El uso sigue siendo gratuito.');go('index.php?page=settings');
+    flash('Instalación vinculada a LOOPERS. El uso sigue siendo gratuito.');go('index.php?page=settings&tab=license');
 }
 function activation_view(): void {
     $a=activation_read()['active']??null; ?>
