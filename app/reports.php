@@ -36,11 +36,26 @@ function report_data(array $filters): array {
             $minutes=$valid?duration_minutes($record['clock_in'],$record['clock_out']):0;
             $state=$record && $record['voided']?'Anulado':($valid?($record['clock_out']?'Completo':($date===$today?'En jornada':'Sin salida')):($holiday?'Feriado':($scheduled?($date>$today?'Próximo':($date===$today?'Sin ingreso':'Sin marcado')):($days?'Descanso':'Sin horario'))));
             $late=$valid && $scheduled && !$holiday?max(0,clock_minutes(local_time($record['clock_in']))-clock_minutes($scheduled[0])):0;
-            if(!$valid && $absence && $absence['status']==='approved')$state='Justificada';
+            $justified=0;
+            if($absence && $absence['status']==='approved') {
+                if(partial_absence($absence['category'])) {
+                    $am=str_ends_with($absence['category'],'_am');
+                    if($planned>0) {
+                        $justified=partial_credit($absence['category'],$date,$scheduled,$valid?$record:null);
+                        if($am && $valid && clock_minutes($scheduled[0])>=480 && clock_minutes($scheduled[0])<720) {
+                            $late=max(0,clock_minutes(local_time($record['clock_in']))-780);
+                        }
+                    }
+                    $state.=$am?' · AM justificada':' · PM justificada';
+                } elseif(!$valid) {
+                    $state='Justificada';
+                    $justified=$planned;
+                }
+            }
             elseif(!$valid && $absence && $absence['status']==='pending')$state='Justificación pendiente';
-            $justified=!$valid && $absence && $absence['status']==='approved'?$planned:0;
+
             $item=['justified'=>$justified,'credited'=>$minutes+$justified,'user_id'=>$user['id'],'name'=>$user['name'],'rut'=>$user['rut'],'date'=>$date,'scheduled'=>$scheduled?implode(' – ',$scheduled):($days?'Descanso':'Sin horario'),'expected'=>$planned,'minutes'=>$minutes,'late'=>$late,'status'=>$state,'holiday'=>$holiday,'record'=>$record,'absence'=>$absence];
-            $details[]=$item; $total+=$minutes; $justifiedTotal+=$justified; $expected+=$planned; $pending+=(int)($valid && !$record['clock_out']); $absent+=(int)($state==='Sin marcado'); $noSchedule=$noSchedule || !$days;
+            $details[]=$item; $total+=$minutes; $justifiedTotal+=$justified; $expected+=$planned; $pending+=(int)($valid && !$record['clock_out']); $absent+=(int)str_starts_with($state,'Sin marcado'); $noSchedule=$noSchedule || !$days;
             $week=$day->modify('monday this week')->format('Y-m-d'); $key=$user['id'].'_'.$week;
             if(!isset($weeks[$key])) $weeks[$key]=['name'=>$user['name'],'rut'=>$user['rut'],'week'=>$week,'minutes'=>0,'justified'=>0,'credited'=>0,'expected'=>0,'pending'=>0,'unscheduled'=>false,'partial'=>max($filters['from'],$user['start_date'])>$week || $filters['to']<$day->modify('sunday this week')->format('Y-m-d')];
             $weeks[$key]['minutes']+=$minutes; $weeks[$key]['justified']+=$justified; $weeks[$key]['credited']+=$minutes+$justified; $weeks[$key]['expected']+=$planned; $weeks[$key]['pending']+=(int)($valid && !$record['clock_out']); $weeks[$key]['unscheduled']=$weeks[$key]['unscheduled'] || !$days;

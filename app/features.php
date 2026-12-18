@@ -7,17 +7,46 @@ function features_ready(): bool {
     catch(PDOException $e) { if($e->getCode()==='42S02') return $ready=false; throw $e; }
 }
 function require_features(): void { if(!features_ready()) throw new DomainException('El administrador debe completar la actualización de la base de datos desde Actualizar sistema.'); }
-function absence_categories(): array { return ['medical'=>'LICENCIA O PERMISO MÉDICO','legal'=>'FERIADO LEGAL','administrative'=>'ADMINISTRATIVO']; }
+function absence_categories(bool $management=true): array {
+    $options=['medical'=>'Licencia o permiso médico','legal'=>'Feriado legal'];
+    $types=['administrative'=>'Administrativo'];
+    if($management) $types['suspension']='Suspensión de jornada';
+    foreach($types as $key=>$name) {
+        $options[$key]=$name.' · Día completo';
+        $options[$key.'_am']=$name.' · AM (08:00–12:00)';
+        $options[$key.'_pm']=$name.' · PM (13:00–17:00, viernes hasta las 16:00)';
+    }
+    return $options;
+}
+function partial_absence(string $category): bool {
+    return str_ends_with($category,'_am') || str_ends_with($category,'_pm');
+}
+function full_absence(?array $absence): bool {
+    return $absence && !partial_absence($absence['category']);
+}
+// Intersección con el horario individual, descontando los minutos ya trabajados.
+function partial_credit(string $category,string $date,array $schedule,?array $record): int {
+    [$from,$to]=str_ends_with($category,'_am')?[480,720]:[780,(new DateTimeImmutable($date))->format('N')==='5'?960:1020];
+    $from=max($from,clock_minutes($schedule[0]));
+    $to=min($to,clock_minutes($schedule[1]));
+    $overlap=0;
+    if($record && $record['clock_out']) {
+        $start=clock_minutes(local_time($record['clock_in']));
+        $end=clock_minutes(local_time($record['clock_out']));
+        $overlap=max(0,min($to,$end)-max($from,$start));
+    }
+    return max(0,$to-$from-$overlap);
+}
 function absence_status(string $status): string { return ['pending'=>'Pendiente','approved'=>'Aprobada','rejected'=>'Rechazada','cancelled'=>'Cancelada','revoked'=>'Revocada'][$status]??$status; }
 function approved_absence(int $user,string $date): ?array { return features_ready()?row("SELECT * FROM ch_absences WHERE user_id=? AND work_date=? AND status='approved'",[$user,$date]):null; }
 function block_approved_absence(int $user,string $date): void {
-    if(approved_absence($user,$date)) throw new DomainException('Existe una inasistencia aprobada para ese día. Un administrador debe revocarla antes de registrar asistencia.');
+    if(full_absence(approved_absence($user,$date))) throw new DomainException('Existe una inasistencia aprobada para ese día. Un administrador debe revocarla antes de registrar asistencia.');
 }
 function absence_request_action(array $actor): void {
     require_role($actor,['user']);
     require_features(); $from=text_input('from',10,true); $to=text_input('to',10)?:$from; $category=text_input('category',20,true); $note=text_input('note',1000);
-    if(!isset(absence_categories()[$category])) throw new DomainException('Selecciona un motivo de la lista.');
-    if(!date_ok($from)||!date_ok($to)||$from>$to||$to>today()||$from<$actor['start_date']||(new DateTimeImmutable($from))->diff(new DateTimeImmutable($to))->days>89) throw new DomainException('Selecciona hasta 90 días, desde tu fecha de inicio y sin fechas futuras.');
+    if(!isset(absence_categories(false)[$category])) throw new DomainException('Selecciona un motivo de la lista.');
+    if(!date_ok($from)||!date_ok($to)||$from>$to||$from<$actor['start_date']||(new DateTimeImmutable($from))->diff(new DateTimeImmutable($to))->days>89) throw new DomainException('Selecciona hasta 90 días, desde tu fecha de inicio.');
     db()->beginTransaction();
     try {
         $lockedUser=row('SELECT * FROM ch_users WHERE id=? FOR UPDATE',[$actor['id']]);
@@ -25,7 +54,7 @@ function absence_request_action(array $actor): void {
         $count=0;
         foreach(new DatePeriod(new DateTimeImmutable($from),new DateInterval('P1D'),(new DateTimeImmutable($to))->modify('+1 day')) as $day) {
             $date=$day->format('Y-m-d');
-            if(row('SELECT id FROM ch_attendance WHERE user_id=? AND work_date=? AND voided=0',[$actor['id'],$date])) throw new DomainException('Ya existe asistencia el '.date_label($date).'. Solicita la corrección del marcado si corresponde.');
+            if(!partial_absence($category) && row('SELECT id FROM ch_attendance WHERE user_id=? AND work_date=? AND voided=0',[$actor['id'],$date])) throw new DomainException('Ya existe asistencia el '.date_label($date).'. Solicita la corrección del marcado si corresponde.');
             $before=row('SELECT * FROM ch_absences WHERE user_id=? AND work_date=? FOR UPDATE',[$actor['id'],$date]);
             if($before && in_array($before['status'],['pending','approved'],true)) throw new DomainException('Ya existe una solicitud pendiente o aprobada el '.date_label($date).'.');
             if($before) { $id=(int)$before['id']; query("UPDATE ch_absences SET category=?,note=?,status='pending',reviewed_by=NULL,review_note='',reviewed_at=NULL,revision=revision+1,updated_at=? WHERE id=?",[$category,$note,utc_now(),$id]); }
@@ -54,7 +83,7 @@ function absence_decision_action(array $actor): void {
             if((int)$before['user_id']===(int)$actor['id']) throw new DomainException('Otro analista o administrador debe revisar tu propia solicitud.');
             if($before['status']!=='pending') throw new DomainException('La solicitud ya fue resuelta.');
         }
-        if($decision==='approved' && row('SELECT id FROM ch_attendance WHERE user_id=? AND work_date=? AND voided=0',[$before['user_id'],$before['work_date']])) throw new DomainException('Ya existe asistencia para esa fecha. Revisa el marcado antes de aprobar.');
+        if($decision==='approved' && full_absence($before) && row('SELECT id FROM ch_attendance WHERE user_id=? AND work_date=? AND voided=0',[$before['user_id'],$before['work_date']])) throw new DomainException('Ya existe asistencia para esa fecha. Revisa el marcado antes de aprobar.');
         query('UPDATE ch_absences SET status=?,reviewed_by=?,review_note=?,reviewed_at=?,revision=revision+1,updated_at=? WHERE id=?',[$decision,$actor['id'],$reason,utc_now(),utc_now(),$id]);
         audit((int)$actor['id'],'absence_'.$decision,'absence',$id,$before,row('SELECT * FROM ch_absences WHERE id=?',[$id]),$reason); db()->commit();
     } catch(Throwable $e) { if(db()->inTransaction()) db()->rollBack(); throw $e; }

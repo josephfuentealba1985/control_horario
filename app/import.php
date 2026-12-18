@@ -11,7 +11,7 @@ function import_plan(array $parsed,array $person,string $mode): array {
         $r['before']=$before; $r['action']=$before?($mode==='insert'?'existing':'update'):'insert';
         if($r['action']==='existing')continue;
         if($before && $before['voided']) {$parsed['errors'][]='Fila '.$r['line'].': el registro está anulado. Revísalo antes de importar.';continue;}
-        if(approved_absence((int)$person['id'],$r['date'])){$parsed['errors'][]='Fila '.$r['line'].': existe una inasistencia aprobada. Debe revocarse antes de importar asistencia.';continue;}
+        if(full_absence(approved_absence((int)$person['id'],$r['date']))){$parsed['errors'][]='Fila '.$r['line'].': existe una inasistencia aprobada. Debe revocarse antes de importar asistencia.';continue;}
         if($before && $before['clock_in']===$r['clock_in'] && $before['clock_out']===$r['clock_out']) {
             $previous=row('SELECT in_lat,in_lng,out_lat,out_lng FROM ch_import_items WHERE attendance_id=? ORDER BY id DESC LIMIT 1',[$before['id']]);
             $same=true;foreach(['in_lat','in_lng','out_lat','out_lng'] as $key)if(($previous[$key]??null)!=$r[$key] || (($previous[$key]??null)===null)!==($r[$key]===null))$same=false;
