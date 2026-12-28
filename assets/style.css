@@ -1719,51 +1719,6 @@ tbody tr:hover{
 .company{
   overflow-wrap:anywhere
 }
-.week-chart{
-  padding:18px 0 24px;
-  display:grid;
-  grid-template-columns:repeat(7,minmax(0,1fr));
-  gap:10px;
-  border-bottom:1px solid #ffffff18;
-  margin-bottom:10px
-}
-.chart-day{
-  display:flex;
-  flex-direction:column;
-  align-items:center;
-  gap:10px;
-  min-width:0
-}
-.chart-day>span{
-  font-size:10px;
-  color:#c9bbdf;
-  font-variant-numeric:tabular-nums;
-  white-space:nowrap
-}
-.chart-day meter{
-  writing-mode:vertical-lr;
-  direction:rtl;
-  width:24px;
-  height:100px;
-  appearance:auto;
-  accent-color:#a579f7
-}
-.chart-day meter::-webkit-meter-bar{
-  background:#ffffff0c;
-  border:0;
-  border-radius:8px
-}
-.chart-day meter::-webkit-meter-optimum-value{
-  background:linear-gradient(0deg,#6832cf,#b68bff);
-  border-radius:8px
-}
-.chart-day meter::-moz-meter-bar{
-  background:#a579f7;
-  border-radius:8px
-}
-.chart-day small{
-  font-size:11px
-}
 .week-progress{
   margin:0 0 24px;
   display:flex;
@@ -1776,41 +1731,6 @@ tbody tr:hover{
 }
 .week-progress>div{
   flex:1
-}
-.week-progress p{
-  margin:0;
-  color:var(--muted);
-  font-size:12px
-}
-.week-progress strong{
-  display:block;
-  font-size:22px
-}
-.week-progress progress{
-  width:100%;
-  height:8px;
-  accent-color:var(--accent);
-  border:0;
-  border-radius:8px;
-  background:#e5dbf7
-}
-.week-progress progress::-webkit-progress-bar{
-  background:#e5dbf7;
-  border-radius:8px
-}
-.week-progress progress::-webkit-progress-value{
-  background:linear-gradient(90deg,#ac7cff,#7540ed);
-  border-radius:8px
-}
-.week-progress progress::-moz-progress-bar{
-  background:#7540ed;
-  border-radius:8px
-}
-.progress-label{
-  white-space:nowrap;
-  color:#7540c9;
-  font-weight:700;
-  font-size:22px
 }
 
 .login-shell{
@@ -2029,17 +1949,8 @@ tbody tr:hover{
 .punch-times>div{
   padding:16px 8px
 }
-.week-chart{
-  gap:6px
-}
 .week-progress{
   padding:14px 16px
-}
-.week-progress strong{
-  font-size:20px
-}
-.chart-day meter{
-  width:22px
 }
 .filters label{
   min-width:0;
@@ -2107,10 +2018,6 @@ tbody tr:hover{
   padding:8px 0;
   font-size:12px
 }
-.week-panel .week-chart{
-  border-bottom:0;
-  margin-bottom:0
-}
 .sidebar nav{
   scrollbar-width:thin;
   scrollbar-color:#7550a2 transparent
@@ -2154,3 +2061,45 @@ tbody tr:hover{
 @media(max-width:600px){
   .settings-tabs a{flex:1 1 44%;padding:10px 5px;font-size:.83rem}
 }
+
+/* Gráficas semanales */
+.week-progress{display:block}
+.wp-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.week-progress p{margin:0;color:var(--muted);font-size:12px}
+.week-progress strong{display:block;font-size:26px;font-variant-numeric:tabular-nums;line-height:1.3}
+.week-progress strong span{font-size:13px;font-weight:400;color:var(--muted)}
+.wp-side{display:flex;align-items:center;gap:10px}
+.wp-side b{font-size:18px}
+.wp-status{font-size:12px;padding:4px 10px;border-radius:99px}
+.wp-status.good{background:#dcf3e9;color:#0f6b4a}
+.wp-status.warn{background:#fdecd6;color:#8a4d08}
+.wp-bar{display:block}
+.wp-track{fill:#e5dbf7}
+.wp-worked{fill:var(--accent)}
+.wp-justified{fill:#1fa999}
+.wp-mark{fill:var(--text)}
+.week-progress .wp-note{margin-top:4px;font-size:11px}
+.week-svg{display:block;width:100%;max-width:640px;height:auto;margin:8px auto 0}
+.week-svg text{font-size:11px;fill:#c9bbdf;font-variant-numeric:tabular-nums}
+.week-svg .grid{stroke:#ffffff14}
+.week-svg .slot{fill:transparent}
+.week-svg .day:hover .slot{fill:#ffffff0a}
+.week-svg .is-today .slot{fill:#ffffff14}
+.week-svg .goal{fill:#ffffff08;stroke:#a99cc7;stroke-dasharray:3 3}
+.week-svg .worked{fill:#a277ff}
+.week-svg .justified{fill:#3fd0bd}
+.week-svg .value{fill:#fff;font-weight:600}
+.week-svg .value.warn{fill:#ffc276}
+.week-svg .value.live{fill:#7fe3b5}
+.week-svg .rest{font-size:10px;fill:#958ab0}
+.week-svg .is-today .name{fill:#fff;font-weight:700}
+.chart-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:16px;list-style:none;margin:8px 0 14px;padding:0;font-size:11px;color:#c9bbdf}
+.chart-legend li::before{content:"";display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:3px}
+.l-worked::before{background:#a277ff}
+.l-justified::before{background:#3fd0bd}
+.l-goal::before{border:1px dashed #a99cc7}
+
+.week-progress .wp-bar{width:100%;height:22px}
+.week-progress .wp-bar svg{width:100%;height:14px}
+.week-panel .week-svg{width:100%;height:auto}
+@media(max-width:600px){.week-svg text{font-size:14px}.week-svg .rest{font-size:12px}.week-svg .value.live,.week-svg .value.warn{font-size:12px}}
