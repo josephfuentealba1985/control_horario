@@ -11,5 +11,6 @@ return [
 "CREATE TABLE IF NOT EXISTS ch_login_limits (bucket VARCHAR(64) PRIMARY KEY, attempts INT NOT NULL DEFAULT 0, window_start DATETIME NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 ...(require __DIR__.'/feature-schema.php'),
 ...(require __DIR__.'/security-schema.php'),
-...(require __DIR__.'/geofence-schema.php')
+...(require __DIR__.'/geofence-schema.php'),
+...(require __DIR__.'/responsible-schema.php')
 ];

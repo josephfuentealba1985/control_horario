@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-const APP_VERSION='1.10.0';
+const APP_VERSION='1.11.0';
 
 function security_ready(): bool {
     // Do not cache: the browser updater may enable this within the same request.
@@ -40,6 +40,6 @@ function punch_context_view(int $attendance): void {
 function auditor_review_view(array $actor,array $person,string $date,?array $record): void {
     require_role($actor,['auditor']);
     ?><a class="back-link" href="index.php?page=reports&amp;user_id=<?= (int)$person['id'] ?>">← Reportes de esta persona</a><div class="two-col"><section class="panel"><h2><?= e($person['name']) ?></h2><p><?= e(rut_label($person['rut']).' · '.date_label($date)) ?></p><p class="small muted">Consulta de auditoría · Sólo lectura</p><form method="get" class="inline-form"><input type="hidden" name="page" value="edit"><input type="hidden" name="user_id" value="<?= (int)$person['id'] ?>"><label>Fecha del registro<input type="date" name="date" value="<?= e($date) ?>" max="<?= e(today()) ?>" required></label><button class="button secondary">Consultar</button></form><dl class="profile-data"><div><dt>Ingreso</dt><dd><?= e(local_time($record['clock_in']??null,'H:i:s')) ?></dd></div><div><dt>Salida</dt><dd><?= e(local_time($record['clock_out']??null,'H:i:s')) ?></dd></div></dl>
-    <?php if(features_ready()) { $absence=row('SELECT * FROM ch_absences WHERE user_id=? AND work_date=?',[$person['id'],$date]); if($absence) echo '<p>'.e(absence_categories()[$absence['category']].' · '.absence_status($absence['status'])).'</p>'; } ?>
+    <?php if(features_ready()) { foreach(rows('SELECT * FROM ch_absences WHERE user_id=? AND work_date=?',[$person['id'],$date]) as $absence) echo '<p>'.e(absence_categories()[$absence['category']].' · '.absence_status($absence['status'])).'</p>'; } ?>
     </section><section class="panel"><?php locations_view($actor,$record); ?></section></div><section class="panel"><h2>Historial de cambios</h2><?php audit_table(review_audit_entries($record,(int)$person['id'],$date)); ?></section><?php
 }

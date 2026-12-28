@@ -161,6 +161,7 @@ function user_action(array $actor): void {
             query('INSERT INTO ch_schedules(user_id,effective_from,days_json,created_by,created_at) VALUES(?,?,?,?,?)',[$id,$start,json_encode($days),$actor['id'],utc_now()]);
             audit((int)$actor['id'],'schedule','schedule',$id,null,['effective_from'=>$start,'days'=>$days],'Horario inicial');
         }
+        save_responsibles((int)$actor['id'],$id,$role,$active);
         $after=row('SELECT * FROM ch_users WHERE id=?',[$id]);
         audit((int)$actor['id'],$before?'update_user':'create_user','user',$id,$before?clean_user($before):null,clean_user($after),$reason?:'Creación de cuenta');
         db()->commit(); if($id===(int)$actor['id']) $_SESSION['sv']=(int)$after['session_version'];

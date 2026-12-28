@@ -51,10 +51,10 @@ if($user['role']==='auditor') $allowed=[...$allowed,'overview','reports','edit',
 if($user['role']==='admin') $allowed=[...$allowed,'users','user','settings','audit','import','geofences'];
 if(!in_array($page,$allowed,true)) { http_response_code(403); flash('No tienes acceso a esta sección.','error'); $page=$home; }
 page_start($user,$page==='geofences'?'settings':$page);
-if($user['role']==='admin' && !geofences_ready()) echo '<div class="notice warning">Hay nuevas funciones disponibles. <a href="update.php">Actualizar sistema</a> para habilitar los cercos GPS, conservando los registros actuales.</div>';
+if($user['role']==='admin' && !assignments_ready()) echo '<div class="notice warning">Hay nuevas funciones disponibles. <a href="update.php">Actualizar sistema</a> para habilitar las asignaciones y alertas, conservando los registros actuales.</div>';
 try {
     match($page) {
-        'dashboard'=>dashboard_view($user), 'history','reports'=>reports_view($user,$page), 'overview'=>overview_view(),
+        'dashboard'=>dashboard_view($user), 'history','reports'=>reports_view($user,$page), 'overview'=>overview_view($user),
         'locations'=>user_locations_view($user), 'profile'=>profile_view($user), 'edit'=>edit_view($user), 'users'=>users_view(), 'user'=>user_view(),
         'geofences','settings'=>settings_view($page), 'audit'=>audit_view(),
         'import'=>import_view($user),'absences'=>absences_view($user),'requests'=>absences_view($user,true),default=>null

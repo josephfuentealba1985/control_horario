@@ -3,6 +3,15 @@ declare(strict_types=1);
 
 const HOLIDAY_URL='index.php?page=settings&tab=holidays';
 
+function holiday_year(): string {
+    $year=$_GET['year']??null;
+    return is_string($year) && preg_match('/^[1-9][0-9]{3}$/D',$year) ? $year : substr(today(),0,4);
+}
+
+function holiday_calendar_url(): string {
+    return HOLIDAY_URL.'&year='.holiday_year();
+}
+
 function settings_view(string $page): void {
     $tabs=['company'=>'Datos de la Empresa','gps'=>'Cercos GPS','mail'=>'Correo Electrónico','holidays'=>'Feriados','license'=>'Licencia (Registro LOOPERS)'];
     $tab=$_GET['tab']??'company';
@@ -70,7 +79,7 @@ function holiday_preview(array $actor): void {
     $current=array_column(rows('SELECT date,name FROM ch_holidays'),'name','date');
     $_SESSION['holiday_preview']=['token'=>bin2hex(random_bytes(16)),'actor'=>$actor['id'],'expires'=>time()+1200,
         'rows'=>$rows,'before'=>array_intersect_key($current,$rows)];
-    go(HOLIDAY_URL.'&preview=1');
+    go(holiday_calendar_url().'&preview=1');
 }
 
 function holiday_confirm(array $actor): void {
@@ -108,7 +117,8 @@ function holiday_confirm(array $actor): void {
     }
     unset($_SESSION['holiday_preview']);
     flash("Calendario actualizado. Agregados: $added · Modificados: $updated · Sin cambios: ".(count($preview['rows'])-$added-$updated));
-    go(HOLIDAY_URL);
+    $years=array_unique(array_map(static fn($date)=>substr($date,0,4),array_keys($preview['rows'])));
+    go(count($years)===1 ? HOLIDAY_URL.'&year='.$years[0] : holiday_calendar_url());
 }
 
 function holiday_form(?array $holiday=null): void { ?>
@@ -141,7 +151,7 @@ function holidays_view(): void {
             <input type="hidden" name="token" value="<?= e($preview['token']) ?>">
             <?php if($changes): ?><label class="check"><input type="checkbox" name="replace">Actualizar también los nombres de las <?= $changes ?> fechas con diferencias</label><?php endif; ?>
             <label>Motivo de la importación<input name="reason" required maxlength="1000"></label>
-            <div class="actions"><button class="button primary">Confirmar importación</button><a class="button secondary" href="<?= e(HOLIDAY_URL) ?>">Cancelar</a></div>
+            <div class="actions"><button class="button primary">Confirmar importación</button><a class="button secondary" href="<?= e(holiday_calendar_url()) ?>">Cancelar</a></div>
         </form>
     </section>
     <?php return; endif; ?>
@@ -159,9 +169,31 @@ function holidays_view(): void {
     </section>
     <section class="panel"><h2>Agregar un feriado</h2><?php holiday_form(); ?></section>
     </div>
-    <section class="panel"><h2>Calendario de feriados</h2>
+    <?php
+    $year=holiday_year();
+    $current=substr(today(),0,4);
+    $years=array_column(rows('SELECT DISTINCT SUBSTR(date,1,4) AS yr FROM ch_holidays'),'yr');
+    $years=array_unique([...$years,$current,$year]);
+    rsort($years,SORT_NUMERIC);
+    $holidays=rows('SELECT date,name FROM ch_holidays WHERE date BETWEEN ? AND ? ORDER BY date DESC',
+        [$year.'-01-01',$year.'-12-31']);
+    ?>
+    <section class="panel" id="calendario">
+        <div class="panel-heading">
+            <h2>Calendario de feriados · <?= e($year) ?></h2>
+            <form method="get" action="index.php#calendario" class="inline-form">
+                <input type="hidden" name="page" value="settings">
+                <input type="hidden" name="tab" value="holidays">
+                <label>Año<select name="year">
+                    <?php foreach($years as $option): ?>
+                    <option value="<?= e($option) ?>" <?= $option===$year?'selected':'' ?>><?= e($option) ?><?= $option===$current?' (actual)':'' ?></option>
+                    <?php endforeach; ?>
+                </select></label>
+                <button class="button secondary">Ver año</button>
+            </form>
+        </div>
         <p class="small muted">Abre un feriado para editar su nombre, cambiar la fecha o eliminarlo.</p>
-        <?php $holidays=rows('SELECT * FROM ch_holidays ORDER BY date DESC'); foreach($holidays as $h): ?>
+        <?php foreach($holidays as $h): ?>
         <details class="holiday-item"><summary><?= e(date_label($h['date']).' · '.$h['name']) ?></summary>
             <?php holiday_form($h); ?>
             <details><summary>Eliminar feriado</summary>
@@ -173,6 +205,6 @@ function holidays_view(): void {
                 </form>
             </details>
         </details>
-        <?php endforeach; if(!$holidays) echo '<p class="empty">Todavía no has definido feriados.</p>'; ?>
+        <?php endforeach; if(!$holidays) echo '<p class="empty">No hay feriados registrados para '.e($year).'.</p>'; ?>
     </section>
 <?php }

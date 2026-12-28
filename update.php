@@ -18,12 +18,23 @@ if($_SERVER['REQUEST_METHOD']==='POST') {
         }
         if(!security_ready()) foreach(require __DIR__.'/app/security-schema.php' as $sql) db()->exec($sql);
         if(!geofences_ready()) foreach(require __DIR__.'/app/geofence-schema.php' as $sql) db()->exec($sql);
-        audit((int)$user['id'],'schema_update','system',4,null,['version'=>4,'app_version'=>APP_VERSION],'Actualización de auditoría y datos de conexión');
+        if(!row("SHOW COLUMNS FROM ch_absences LIKE 'day_part'")) {
+            db()->exec("ALTER TABLE ch_absences ADD COLUMN day_part CHAR(2) GENERATED ALWAYS AS (CASE WHEN RIGHT(category,3)='_am' THEN 'am' WHEN RIGHT(category,3)='_pm' THEN 'pm' ELSE 'fd' END) STORED, DROP INDEX user_date, ADD UNIQUE KEY user_date(user_id,work_date,day_part)");
+        }
+        [$create,$version]=require __DIR__.'/app/responsible-schema.php';
+        db()->exec($create);
+        db()->beginTransaction();
+        row('SELECT id FROM ch_settings WHERE id=1 FOR UPDATE');
+        query("INSERT INTO ch_responsibles(user_id,manager_id) SELECT u.id,? FROM ch_users u LEFT JOIN ch_responsibles r ON r.user_id=u.id WHERE u.role='user' AND r.user_id IS NULL",[$user['id']]);
+        db()->exec($version);
+        audit((int)$user['id'],'schema_update','system',5,null,['version'=>5,'app_version'=>APP_VERSION],'Asignación inicial de responsables y medias jornadas');
+        db()->commit();
         flash('Sistema actualizado. Solicitudes y suspensiones habilitadas.'); go();
     } catch(Throwable $e) {
+        if(db()->inTransaction()) db()->rollBack();
         error_log('Actualización control horario: '.$e->getMessage());
         $error=$e instanceof DomainException?$e->getMessage():'No se completó la actualización. Revisa que el usuario MySQL tenga permisos para crear y modificar tablas. Puedes volver a intentarlo sin reinstalar ni borrar datos.';
     } finally { if($locked) query('SELECT RELEASE_LOCK(?)',[$lock]); }
 }
 head('Actualizar sistema'); ?>
-<main class="install-shell"><section class="panel"><div class="eyebrow">ACTUALIZACIÓN <?= e(APP_VERSION) ?></div><h1>Solicitudes y suspensiones</h1><p>Habilita las medias jornadas y las suspensiones de jornada. Conserva personas, contraseñas, horarios y marcados.</p><p>Antes de continuar, conserva un respaldo de la base desde el panel de tu hosting.</p><?php if($error) echo '<div class="notice error">'.e($error).'</div>'; ?><form method="post"><?= csrf_field() ?><button class="button primary">Actualizar base de datos</button></form><p><a href="index.php">Volver al sistema</a></p></section></main><?php footer(); ?>
+<main class="install-shell"><section class="panel"><div class="eyebrow">ACTUALIZACIÓN <?= e(APP_VERSION) ?></div><h1>Solicitudes y suspensiones</h1><p>Habilita permisos y suspensiones complementarias. Quedarás como responsable inicial de las personas sin asignación. Revisa sus responsables en Personas. Conserva personas, contraseñas, horarios y marcados.</p><p>Antes de continuar, conserva un respaldo de la base desde el panel de tu hosting.</p><?php if($error) echo '<div class="notice error">'.e($error).'</div>'; ?><form method="post"><?= csrf_field() ?><button class="button primary">Actualizar base de datos</button></form><p><a href="index.php">Volver al sistema</a></p></section></main><?php footer(); ?>

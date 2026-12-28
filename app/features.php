@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/responsibles.php';
 function features_ready(): bool {
     static $ready;
     if($ready!==null) return $ready;
@@ -24,26 +25,40 @@ function partial_absence(string $category): bool {
 function full_absence(?array $absence): bool {
     return $absence && !partial_absence($absence['category']);
 }
-// Intersección con el horario individual, descontando los minutos ya trabajados.
-function partial_credit(string $category,string $date,array $schedule,?array $record): int {
-    [$from,$to]=str_ends_with($category,'_am')?[480,720]:[780,(new DateTimeImmutable($date))->format('N')==='5'?960:1020];
-    $from=max($from,clock_minutes($schedule[0]));
-    $to=min($to,clock_minutes($schedule[1]));
-    $overlap=0;
-    if($record && $record['clock_out']) {
-        $start=clock_minutes(local_time($record['clock_in']));
-        $end=clock_minutes(local_time($record['clock_out']));
-        $overlap=max(0,min($to,$end)-max($from,$start));
+function absence_slot(string $category): string {
+    return partial_absence($category)?substr($category,-2):'fd';
+}
+
+// Caller locks the worker first. Only opposite halves may coexist.
+function absence_target(int $uid,string $date,string $category): ?array {
+    $slot=absence_slot($category);
+    $target=null;
+    foreach(rows('SELECT * FROM ch_absences WHERE user_id=? AND work_date=? FOR UPDATE',[$uid,$date]) as $a) {
+        $other=absence_slot($a['category']);
+        if($slot===$other) $target=$a;
+        elseif(($slot==='fd' || $other==='fd') && in_array($a['status'],['pending','approved'],true))
+            throw new DomainException('Hay una solicitud incompatible en '.date_label($date).'. Resuélvela o revócala primero.');
     }
-    return max(0,$to-$from-$overlap);
+    return $target;
+}
+
+function absence_labels(array $items): string {
+    return implode(' · ',array_map(static fn($a)=>absence_categories()[$a['category']].' ('.absence_status($a['status']).')',$items));
 }
 function absence_status(string $status): string { return ['pending'=>'Pendiente','approved'=>'Aprobada','rejected'=>'Rechazada','cancelled'=>'Cancelada','revoked'=>'Revocada'][$status]??$status; }
-function approved_absence(int $user,string $date): ?array { return features_ready()?row("SELECT * FROM ch_absences WHERE user_id=? AND work_date=? AND status='approved'",[$user,$date]):null; }
+function approved_absence(int $user,string $date): ?array {
+    if(!features_ready()) return null;
+    $items=rows("SELECT * FROM ch_absences WHERE user_id=? AND work_date=? AND status='approved'",[$user,$date]);
+    return count($items)>1?['category'=>'combined','label'=>absence_labels($items)]:($items[0]??null);
+}
 function block_approved_absence(int $user,string $date): void {
-    if(full_absence(approved_absence($user,$date))) throw new DomainException('Existe una inasistencia aprobada para ese día. Un administrador debe revocarla antes de registrar asistencia.');
+    $absence=approved_absence($user,$date);
+    if(($absence['category']??'')==='combined' && row('SELECT id FROM ch_attendance WHERE user_id=? AND work_date=? AND voided=0 AND clock_out IS NULL',[$user,$date])) return;
+    if(full_absence($absence)) throw new DomainException('Existe una inasistencia aprobada para ese día. Un administrador debe revocarla antes de registrar asistencia.');
 }
 function absence_request_action(array $actor): void {
     require_role($actor,['user']);
+    if(!assignments_ready()) throw new DomainException('El administrador debe actualizar la base antes de recibir solicitudes.');
     require_features(); $from=text_input('from',10,true); $to=text_input('to',10)?:$from; $category=text_input('category',20,true); $note=text_input('note',1000);
     if(!isset(absence_categories(false)[$category])) throw new DomainException('Selecciona un motivo de la lista.');
     if(!date_ok($from)||!date_ok($to)||$from>$to||$from<$actor['start_date']||(new DateTimeImmutable($from))->diff(new DateTimeImmutable($to))->days>89) throw new DomainException('Selecciona hasta 90 días, desde tu fecha de inicio.');
@@ -55,15 +70,17 @@ function absence_request_action(array $actor): void {
         foreach(new DatePeriod(new DateTimeImmutable($from),new DateInterval('P1D'),(new DateTimeImmutable($to))->modify('+1 day')) as $day) {
             $date=$day->format('Y-m-d');
             if(!partial_absence($category) && row('SELECT id FROM ch_attendance WHERE user_id=? AND work_date=? AND voided=0',[$actor['id'],$date])) throw new DomainException('Ya existe asistencia el '.date_label($date).'. Solicita la corrección del marcado si corresponde.');
-            $before=row('SELECT * FROM ch_absences WHERE user_id=? AND work_date=? FOR UPDATE',[$actor['id'],$date]);
+            $before=absence_target((int)$actor['id'],$date,$category);
             if($before && in_array($before['status'],['pending','approved'],true)) throw new DomainException('Ya existe una solicitud pendiente o aprobada el '.date_label($date).'.');
             if($before) { $id=(int)$before['id']; query("UPDATE ch_absences SET category=?,note=?,status='pending',reviewed_by=NULL,review_note='',reviewed_at=NULL,revision=revision+1,updated_at=? WHERE id=?",[$category,$note,utc_now(),$id]); }
             else { query('INSERT INTO ch_absences(user_id,work_date,category,note,created_at,updated_at) VALUES(?,?,?,?,?,?)',[$actor['id'],$date,$category,$note,utc_now(),utc_now()]); $id=(int)db()->lastInsertId(); }
+            $firstId??=$id;
             audit((int)$actor['id'],'absence_request','absence',$id,$before,row('SELECT * FROM ch_absences WHERE id=?',[$id]),'Solicitud del titular: '.absence_categories()[$category]); $count++;
         }
         db()->commit();
     } catch(Throwable $e) { if(db()->inTransaction()) db()->rollBack(); throw $e; }
-    flash($count.' solicitud(es) enviada(s) a la bandeja del analista y administrador.'); go('index.php?page=absences');
+    $sent=notify_request($lockedUser,$firstId,$from,$to,$category);
+    flash($count.' solicitud(es) registrada(s).'.($sent?'':' No se pudo avisar por correo a todos los responsables. La solicitud sigue en la bandeja.'),$sent?'success':'warning'); go('index.php?page=absences');
 }
 function absence_decision_action(array $actor): void {
     require_features(); $id=(int)($_POST['absence_id']??0); $decision=text_input('decision',20,true); $reason=text_input('reason',1000,true);
